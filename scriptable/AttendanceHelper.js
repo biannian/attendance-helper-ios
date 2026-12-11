@@ -4979,11 +4979,15 @@ function buildAttendanceHistoryDay(date, holidays, checked) {
     const review = workday ? readAttendanceReview(key) : null
     const leaveHours = Math.max(0, Math.min(CONFIG.TARGET_HOURS, Number(review?.leaveHours) || 0))
     const requiredMs = review?.decision === "team" ? 0 : Math.round((CONFIG.TARGET_HOURS - leaveHours) * 3600000)
-    // 已批准的部分请假会把当天可接受的离场时间提前。
-    if (leaveHours > 0 && workedMs === null && clockIn && outSwipe
-        && outSwipe <= now && outSwipe - clockIn >= requiredMs) {
-        workedMs = outSwipe - clockIn
-    }
+    // 人工确认正常（团建、批准提前离场等）认可当天真实离场卡，
+    // 不再受满 9 小时的限制。没有实际离场卡时仍然不计入统计。
+    const validReviewedOut = outSwipe && Number.isFinite(outSwipe.getTime())
+        && formatDateKey(outSwipe) === key && outSwipe <= now
+        && (!clockIn || (Number.isFinite(clockIn.getTime()) && outSwipe >= clockIn))
+    const reviewedOut = validReviewedOut && (normalAttendanceReview(review)
+        || (leaveHours > 0 && clockIn && outSwipe - clockIn >= requiredMs)) ? outSwipe : null
+    const statisticalOut = reviewedOut || clockOut
+    if (reviewedOut && clockIn) workedMs = reviewedOut - clockIn
     if (review?.decision === "abnormal") {
         status = "已确认异常"
         state = "warning"
@@ -4999,7 +5003,7 @@ function buildAttendanceHistoryDay(date, holidays, checked) {
     }
 
     const locallyConfirmed = confirmedMissedCheckout(key)
-    const corrected = !!(clockIn && (clockOut || (workedMs !== null ? outSwipe : null)) && workedMs !== null && workedMs >= requiredMs)
+    const corrected = !!(clockIn && statisticalOut && workedMs !== null && workedMs >= requiredMs)
     const checkoutMissing = !!(workday && !normalAttendanceReview(review) && review?.decision !== "abnormal" && clockIn && requiredMs > 0 && ((!clockOut && workedMs === null) || (locallyConfirmed && !corrected)) && (!today || Date.now() >= clockIn.getTime() + requiredMs))
     const missedConfirmed = checkoutMissing && locallyConfirmed
     if (checkoutMissing && (today || missedConfirmed)) { status = missedConfirmed ? "已确认漏卡" : "未打下班卡"; state = "warning" }
@@ -5007,12 +5011,12 @@ function buildAttendanceHistoryDay(date, holidays, checked) {
         key, kind, label, workday, status, state, workedMs, checkoutMissing, missedConfirmed,
         // 统计取校验后的工卡时间，请假后认可的离场卡也参与平均。
         clockInAt: clockIn,
-        clockOutAt: clockOut || (workedMs !== null ? outSwipe : null),
+        clockOutAt: statisticalOut,
         originalStatus, review, leaveHours, requiredMs,
         outSwipe: outSwipe ? formatTime(outSwipe) : "—",
         weekday: (date.getDay() + 6) % 7,
         clockIn: clockIn ? formatTime(clockIn) : "—",
-        clockOut: clockOut || workedMs !== null ? formatTime(clockOut || outSwipe) : "—",
+        clockOut: statisticalOut ? formatTime(statisticalOut) : "—",
         worked: workedMs === null ? "—" : formatShortDuration(workedMs)
     }
 }
@@ -5222,7 +5226,14 @@ async function presentAttendanceHistory(initialMonth) {
         busy = true
         nextForegroundCheck = Date.now() + 60000
         try {
-            if (todayNormalReview()) { await clearReviewedAttendanceWarnings(); syncText=normalReviewLabel(todayNormalReview()); if(manual) await toast(syncText); return }
+            if (todayNormalReview()) {
+                // 确认正常不等于冻结工卡；继续同步真实离场时间，但不发考勤警告。
+                const result = await queryDate(new Date())
+                await clearReviewedAttendanceWarnings()
+                syncText = normalReviewLabel(todayNormalReview()) + (result.ok ? " · 工卡已同步" : " · 工卡同步失败，保留本机记录")
+                if(manual) await toast(syncText)
+                return
+            }
             if (!manual && !(await isChinaWorkday(new Date()))) return
             quietForegroundCheck = !manual
             if(manual) { syncText="正在检查今日打卡…"; await draw() }
