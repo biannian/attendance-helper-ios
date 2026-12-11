@@ -5,8 +5,8 @@
 
 // Explicit shared state for the widget renderer; declared before every helper that reads it.
 const WIDGET_RENDER_STATE = { transparent: false, at: null }
-const ATTENDANCE_VERSION = "10.10.1"
-const ATTENDANCE_BUILD = "team-building-review-1"
+const ATTENDANCE_VERSION = "10.10.2"
+const ATTENDANCE_BUILD = "leave-statistics-1"
 
 /**
  * 考勤助手
