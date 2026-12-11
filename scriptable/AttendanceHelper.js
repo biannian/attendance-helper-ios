@@ -4303,7 +4303,7 @@ async function createWidget(data, previewFamily, previewStyle, previewTransparen
       }
     }
     widget.url = getWeeklyAttendanceUrl()
-    widget.refreshAfterDate = morningRefreshOn(addDays(now, 1))
+    widget.refreshAfterDate = new Date(now.getFullYear(), now.getMonth(), now.getDate()+1, 0, 1)
     return widget
   }
   if (!workday) {
@@ -7189,6 +7189,7 @@ function formatNotifyTimes(data) {
  * @date 2026/11/19 20:43
  */
 async function notifyCheckoutSuccessOnce(data, dateKey) {
+  if (dateKey === formatDateKey(new Date()) && todayNormalReview()) return false
   if (!CONFIG.USERNAME || !data?.ok || data.isCached || !data.hasClockIn ||
       !data.hasOutRecord || !data.targetReached || !data.inTime || !data.latestOutTime) return false
   const today = formatDateKey(new Date())
