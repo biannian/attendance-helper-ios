@@ -5,8 +5,8 @@
 
 // Explicit shared state for the widget renderer; declared before every helper that reads it.
 const WIDGET_RENDER_STATE = { transparent: false, at: null }
-const ATTENDANCE_VERSION = "10.10.3"
-const ATTENDANCE_BUILD = "flexible-attendance-1"
+const ATTENDANCE_VERSION = "10.10.4"
+const ATTENDANCE_BUILD = "flexible-attendance-2"
 
 /**
  * 考勤助手
@@ -1904,8 +1904,8 @@ function saveAttendanceSnapshot(data, day) {
     orgName: data.orgName || "",
     shiftName: data.shiftName || "",
     inTime: data.inTime ? data.inTime.toISOString() : null,
-    // 保留原始离场记录，次日回看时仍可按原始工卡结算。
-    latestOutTime: data.outSwipeTime ? data.outSwipeTime.toISOString() : null,
+    // 只保存当天已经通过下班卡判定的时间，不把临时离场刷脸留到次日误判。
+    latestOutTime: data.latestOutTime ? data.latestOutTime.toISOString() : null,
     offClocked: data.offClocked == null ? null : data.offClocked,
     inStatusDesc: data.inStatusDesc || "",
     outStatusDesc: data.outSwipeStatus || ""
@@ -2087,12 +2087,11 @@ function resolveAttendanceCheckout(inTime, outTime, today, offClocked) {
     if (!today || !inTime) return outTime
     if (outTime.getTime() > now.getTime() || outTime.getTime() < inTime.getTime()) return null
 
-    // 接口明确标记已打下班卡时，即使未满 9 小时也必须保留，才能判定早退。
-    if ([true, 1, "1", "true"].includes(offClocked)) return outTime
-
-    // 旧接口数据没有明确标记时，继续过滤目标时间前可能发生的临时外出。
-    const targetTimeMs = inTime.getTime() + CONFIG.TARGET_HOURS * 3600000
-    return outTime.getTime() >= targetTimeMs ? outTime : null
+    // offClocked 不能单独证明已经完成最终下班打卡：部分考勤响应会在工作中
+    // 返回临时离场刷脸时间。当天只有达到至少 9 小时的记录才纳入下班结算，
+    // 避免把中途离场记录误报成早退。更早的真实下班记录由次日历史工卡复核。
+    const minimumCheckoutTime = inTime.getTime() + CONFIG.TARGET_HOURS * 3600000
+    return outTime.getTime() >= minimumCheckoutTime ? outTime : null
 }
 
 /**
