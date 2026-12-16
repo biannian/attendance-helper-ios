@@ -199,7 +199,7 @@ const WIDGET_STYLE_DEFAULTS = { small: "minimal", medium: "fitness", large: "hea
 /** 本次启动解析出的模式，以及快捷指令带来的账号 */
 const launch = readLaunchRequest()
 
-loadAccountFromKeychain()
+loadAccountFromKeychain(launch.account && launch.account.deviceId)
 
 /** 快捷指令写入账号失败时的说明。空字符串表示没有失败 */
 let accountSaveError = ""
@@ -467,15 +467,15 @@ function ensureDeviceId(preferredId) {
   return deviceId
 }
 
-function loadAccountFromKeychain() {
+function loadAccountFromKeychain(preferredDeviceId) {
   const username = readKeychainValue(CONFIG.USERNAME_KEYCHAIN).trim()
   const password = readKeychainValue(CONFIG.PASSWORD_KEYCHAIN)
   const deviceId = readKeychainValue(CONFIG.DEVICE_KEYCHAIN).trim()
 
   if (username) {
     CONFIG.USERNAME = username
-    // 兼容旧版本：若已有账号但未保存设备 ID，自动补建一次。
-    CONFIG.DEVICE_ID = ensureDeviceId(deviceId)
+    // 兼容旧版四行快捷指令：本机尚无设备 ID 时优先迁移旧参数中的值。
+    CONFIG.DEVICE_ID = ensureDeviceId(deviceId || preferredDeviceId)
   } else if (deviceId) {
     CONFIG.DEVICE_ID = deviceId
   }
