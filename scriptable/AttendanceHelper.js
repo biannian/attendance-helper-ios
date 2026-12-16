@@ -2849,7 +2849,9 @@ function addAttendanceElapsedLine(parent, data, labelText, fontSize, color) {
     row.layoutHorizontally()
     row.centerAlignContent()
     const issue = attendanceStatusLabel(data)
-    const label = row.addText(issue ? issue + " · " + labelText : labelText)
+    const warning = missingCheckout(data) ? checkoutWarningTitle(data) + "！" : ""
+    const displayLabel = warning ? warning + (issue ? " · " + issue : "") : issue ? issue + " · " + labelText : labelText
+    const label = row.addText(displayLabel)
     label.font = Font.mediumSystemFont(fontSize)
     label.textColor = widgetColor(color)
     label.lineLimit = 1
@@ -2873,9 +2875,9 @@ function widgetStatusText(data) {
     if (!data || !data.ok) return data && data.cacheMiss ? "需要更新" : "数据暂不可用"
     if (!data.hasClockIn) return "等待上班卡"
     const issue = attendanceStatusLabel(data)
+    if (missingCheckout(data)) return checkoutWarningTitle(data) + "！" + (issue ? " · " + issue : "")
     if (issue) return issue
     if (data.targetReached && data.hasOutRecord) return "✓ 今日考勤完成"
-    if (missingCheckout(data)) return checkoutWarningTitle(data) + "！"
     return "距离达标还差 " + formatRemainText(data.remainingMinutes || 0)
 }
 
@@ -3455,7 +3457,10 @@ function renderLargeTodayPanel(widget, data, width, p) {
     hero.size = new Size(heroWidth, panelHeight)
 
     const attendanceIssue = attendanceStatusLabel(data)
-    const kicker = hero.addText(attendanceIssue || (!data || !data.ok || !data.hasClockIn ? "今日状态" : data.hasOutRecord && !data.targetReached ? "工时还差" : "目标时间"))
+    const statusKicker = missingCheckout(data)
+        ? checkoutWarningTitle(data) + "！" + (attendanceIssue ? " · " + attendanceIssue : "")
+        : attendanceIssue || (!data || !data.ok || !data.hasClockIn ? "今日状态" : data.hasOutRecord && !data.targetReached ? "工时还差" : "目标时间")
+    const kicker = hero.addText(statusKicker)
     kicker.font = Font.boldSystemFont(9)
     kicker.textColor = widgetColor(p.muted)
     kicker.lineLimit = 1
@@ -6627,6 +6632,16 @@ function getStatusMeta(data) {
   }
 
   const issue = attendanceStatusLabel(data)
+  if (missingCheckout(data)) {
+    return {
+      mainText: checkoutWarningTitle(data) + "！",
+      shortText: confirmedMissedCheckout() ? "已漏卡" : "漏打下班卡",
+      subText: (confirmedMissedCheckout() ? "已使用一次漏卡机会" : "工时已满，请立即打卡")
+          + (issue ? " · " + issue : ""),
+      color: "#EF4444"
+    }
+  }
+
   if (issue) {
     const shortText = data.lateMinutes > 0 && data.earlyMinutes > 0
         ? "迟到/早退"
@@ -6638,15 +6653,6 @@ function getStatusMeta(data) {
       mainText: issue,
       shortText,
       subText: "上班卡 " + formatTime(data.inTime) + " · " + timeText,
-      color: "#EF4444"
-    }
-  }
-
-  if (data.targetReached && !data.hasOutRecord) {
-    return {
-      mainText: checkoutWarningTitle(data) + "！",
-      shortText: confirmedMissedCheckout() ? "已漏卡" : "漏打下班卡",
-      subText: confirmedMissedCheckout() ? "已使用一次漏卡机会" : "工时已满，请立即打卡",
       color: "#EF4444"
     }
   }
