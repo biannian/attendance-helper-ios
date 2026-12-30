@@ -5,8 +5,8 @@
 
 // Explicit shared state for the widget renderer; declared before every helper that reads it.
 const WIDGET_RENDER_STATE = { transparent: false, at: null }
-const ATTENDANCE_VERSION = "10.10.5"
-const ATTENDANCE_BUILD = "weekly-work-hours"
+const ATTENDANCE_VERSION = "10.10.4"
+const ATTENDANCE_BUILD = "flexible-attendance-2"
 
 /**
  * 考勤助手
@@ -3351,26 +3351,6 @@ function widgetDayProgress(day, data, at = widgetRenderTimestamp()) {
     return day.state === "normal" ? 1 : 0
 }
 
-// 周柱图使用实际工时，独立于请假后的完成率和考勤判定。
-function widgetWorkBarProgress(day, at = widgetRenderTimestamp()) {
-    if (!day || !day.workday) return 0
-    let elapsed = day.workedMs
-    if (!Number.isFinite(elapsed)) {
-        if (day.key !== formatDateKey(now) || !(day.clockInAt instanceof Date)) return 0
-        elapsed = at - day.clockInAt.getTime()
-    }
-    if (!Number.isFinite(elapsed) || elapsed <= 0) return 0
-
-    // 短工时保留底部空间，目标前一小时加大斜率，超时部分逐渐压缩。
-    const hours = elapsed / 3600000
-    const target = CONFIG.TARGET_HOURS
-    const knee = Math.max(target / 2, target - 1)
-    if (hours <= knee) return 0.36 * Math.sqrt(hours / knee)
-    if (hours <= target) return 0.36 + 0.29 * (hours - knee) / (target - knee)
-    const extra = hours - target
-    return 0.65 + 0.35 * extra / (extra + 1)
-}
-
 function widgetDayBarColor(day, p, activeColor) {
     return widgetDayStatusColor(day, p, activeColor)
 }
@@ -3397,7 +3377,7 @@ function addCyberTimelineEvent(parent, index, label, value, color, p) {
 }
 
 function renderCyberWeekStrip(widget, data, width, p) {
-    addWidgetSectionTitle(widget, "最近 7 天 · 实际工时（非线性）", p)
+    addWidgetSectionTitle(widget, "最近 7 天 · 出勤轨迹", p)
     const days = getRecentWidgetDays(data, 7)
     const row = widget.addStack()
     row.layoutHorizontally()
@@ -3419,7 +3399,7 @@ function renderCyberWeekStrip(widget, data, width, p) {
         track.backgroundColor = widgetColor(p.track)
         track.cornerRadius = 4
         track.size = new Size(Math.max(12, cellWidth - 8), barHeight)
-        const progress = widgetWorkBarProgress(day)
+        const progress = widgetDayProgress(day, data)
         const fillHeight = progress > 0 ? Math.max(3, Math.round(barHeight * progress)) : 0
         if (fillHeight > 0) {
             if (fillHeight < barHeight) track.addSpacer(barHeight - fillHeight)
@@ -3570,7 +3550,7 @@ function renderCyberLargeWidget(widget, data, width, p, showToday = true) {
 }
 
 function renderFitnessWeekBars(widget, data, width, p, barHeightOverride = 72) {
-    addWidgetSectionTitle(widget, "最近 7 天 · 实际工时（非线性）", p)
+    addWidgetSectionTitle(widget, "最近 7 天 · 工时完成度", p)
     const days = getRecentWidgetDays(data, 7)
     widget.addSpacer(3)
     const row = widget.addStack()
@@ -3585,7 +3565,7 @@ function renderFitnessWeekBars(widget, data, width, p, barHeightOverride = 72) {
         column.layoutVertically()
         column.centerAlignContent()
         column.size = new Size(barWidth, barHeight + 27)
-        const progress = widgetWorkBarProgress(day)
+        const progress = widgetDayProgress(day, data)
         const track = column.addStack()
         track.layoutVertically()
         track.spacing = 0
